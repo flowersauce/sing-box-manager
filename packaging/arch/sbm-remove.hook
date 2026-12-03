@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Remove
+Type = Package
+Target = sing-box-manager
+
+[Action]
+Description = Restoring the sing-box system service...
+When = PreTransaction
+Exec = /usr/bin/sbm __package-remove
+AbortOnFail

@@ -1,0 +1,64 @@
+name: Test
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+          - runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: go.sum
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test -timeout 3m ./...
+      - name: Install Arch packaging tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pacman-package-manager makepkg libarchive-tools zstd
+      - name: Build and check Arch package
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          SBM_ARCH: ${{ matrix.arch }}
+          LC_ALL: C
+        run: |
+          test "$(uname -m)" = "$SBM_ARCH"
+          config="$RUNNER_TEMP/sbm-makepkg.conf"
+          printf '%s\n' 'source /etc/makepkg.conf' "CARCH=$SBM_ARCH" 'PKGEXT=.pkg.tar.zst' > "$config"
+          export PKGDEST="$PWD/dist"
+          mkdir -p "$PKGDEST"
+          makepkg --config "$config" --printsrcinfo | diff -u .SRCINFO -
+          # Arch runtime dependencies are recorded in the package for pacman to resolve.
+          makepkg --config "$config" --nodeps --noconfirm
+          package=$(makepkg --config "$config" --packagelist)
+          pacman -Qp "$package"
+          bsdtar -xOf "$package" .PKGINFO | grep -Fx "arch = $SBM_ARCH"
+          extracted=$(mktemp -d)
+          bsdtar -xf "$package" -C "$extracted" usr/bin/sbm
+          version=$("$extracted/usr/bin/sbm" --version)
+          printf '%s\n' "$version"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$version" = "sbm ${GITHUB_REF_NAME#v}"
+          fi
+      - name: Upload Arch package
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: arch-${{ matrix.arch }}
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
