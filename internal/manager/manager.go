@@ -10,18 +10,24 @@ import (
 	"github.com/flowersauce/sing-box-manager/internal/i18n"
 )
 
+type NodeSelection struct {
+	Available bool       `json:"available"`
+	Paths     [][]string `json:"paths,omitempty"`
+}
+
 type Status struct {
-	Profile        string   `json:"profile,omitempty"`
-	Autostart      string   `json:"autostart,omitempty"`
-	APIStatus      string   `json:"api_status,omitempty"`
-	Management     string   `json:"management,omitempty"`
-	ConfigEntry    string   `json:"config_entry,omitempty"`
-	Target         *Binding `json:"target,omitempty"`
-	State          string   `json:"state"`
-	PID            int      `json:"pid,omitempty"`
-	SubState       string   `json:"sub_state,omitempty"`
-	ExecStart      string   `json:"exec_start,omitempty"`
-	ServiceWorkDir string   `json:"service_workdir,omitempty"`
+	CurrentNodes   *NodeSelection `json:"current_nodes,omitempty"`
+	Profile        string         `json:"profile,omitempty"`
+	Autostart      string         `json:"autostart,omitempty"`
+	APIStatus      string         `json:"api_status,omitempty"`
+	Management     string         `json:"management,omitempty"`
+	ConfigEntry    string         `json:"config_entry,omitempty"`
+	Target         *Binding       `json:"target,omitempty"`
+	State          string         `json:"state"`
+	PID            int            `json:"pid,omitempty"`
+	SubState       string         `json:"sub_state,omitempty"`
+	ExecStart      string         `json:"exec_start,omitempty"`
+	ServiceWorkDir string         `json:"service_workdir,omitempty"`
 }
 
 func (s Store) Bind(ctx context.Context, b Binding) error {

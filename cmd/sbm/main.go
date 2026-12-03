@@ -112,8 +112,8 @@ func run(ctx context.Context, args []string, opt options) error {
 	}
 	args = root.Args()
 	name := "status"
-	summary := len(args) == 0
-	if !summary {
+	defaultCommand := len(args) == 0
+	if !defaultCommand {
 		name, args = args[0], args[1:]
 	}
 	if name == "help" {
@@ -137,7 +137,7 @@ func run(ctx context.Context, args []string, opt options) error {
 		default:
 			return fmt.Errorf(i18n.T("core.unknown"), name)
 		}
-	} else if !summary && name != "init" && name != "profile" {
+	} else if !defaultCommand && name != "init" && name != "profile" {
 		return fmt.Errorf(i18n.T("root.unknown"), name)
 	}
 	var config configOptions
@@ -302,7 +302,24 @@ func run(ctx context.Context, args []string, opt options) error {
 	}
 	if s.Target != nil {
 		env := unitsetup.System()
-		s.Management, s.ConfigEntry, s.Profile = env.ManagedEntry(ctx, s.Target.Unit)
+		p, profile, inspectErr := env.ManagedEntry(ctx, s.Target.Unit)
+		switch {
+		case inspectErr != nil:
+			s.Management, s.ConfigEntry = unitsetup.ManagementDrift, inspectErr.Error()
+		case p.Installed:
+			s.Management, s.ConfigEntry, s.Profile = unitsetup.ManagementActive, p.Active, profile
+		}
+		if name == "status" && s.State == "running" {
+			s.CurrentNodes = &manager.NodeSelection{}
+			if p.Installed && p.Running {
+				query, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+				groups, queryErr := env.CurrentGroups(query, p)
+				cancel()
+				if queryErr == nil {
+					*s.CurrentNodes = nodeSelection(groups)
+				}
+			}
+		}
 		if name == "start" && s.State == "running" {
 			env.OnGroups = func(n int) {
 				if opt.json {
@@ -321,11 +338,7 @@ func run(ctx context.Context, args []string, opt options) error {
 			return e
 		}
 	} else {
-		if summary {
-			opt.out.overview(s)
-		} else {
-			opt.out.status(s)
-		}
+		opt.out.status(s)
 	}
 	return err
 }

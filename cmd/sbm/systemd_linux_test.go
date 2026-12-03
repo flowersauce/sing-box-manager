@@ -356,3 +356,23 @@ func TestNodePromptPTY(t *testing.T) {
 		t.Fatalf("PTY output %q", view)
 	}
 }
+
+func TestStatusAlias(t *testing.T) {
+	bin := isolatedCLI(t)
+	fakeSystemd(t)
+	seedService(t)
+	for _, flags := range [][]string{nil, {"--json"}} {
+		got := string(invoke(t, bin, flags...))
+		want := string(invoke(t, bin, append([]string{"sing-box", "status"}, flags...)...))
+		if got != want {
+			t.Fatalf("alias mismatch: %s / %s", got, want)
+		}
+		if len(flags) == 0 && (!strings.Contains(got, "fixture.service") || !strings.Contains(got, "暂时无法读取")) {
+			t.Fatal(got)
+		}
+	}
+	invoke(t, bin, "sing-box", "stop")
+	if got := string(invoke(t, bin)); strings.Contains(got, "当前节点") {
+		t.Fatal(got)
+	}
+}

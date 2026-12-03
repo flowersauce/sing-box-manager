@@ -53,6 +53,15 @@ func (e Environment) groupsClient(ctx context.Context, p Plan) (*GroupsClient, e
 	return &GroupsClient{strings.Fields(p.Command)[0], endpoint, key}, nil
 }
 
+// CurrentGroups reuses the plan inspected for the status display.
+func (e Environment) CurrentGroups(ctx context.Context, p Plan) ([]Group, error) {
+	client, err := e.groupsClient(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return client.Summaries(ctx)
+}
+
 func (c *GroupsClient) Summaries(ctx context.Context) ([]Group, error) {
 	list, err := groupQuery(ctx, c.binary, c.endpoint, c.key, "list")
 	if err != nil {

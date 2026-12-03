@@ -322,27 +322,28 @@ const (
 )
 
 // ManagedEntry reports drift even when the previously installed command is still loaded.
-func (e Environment) ManagedEntry(ctx context.Context, unit string) (string, string, string) {
+func (e Environment) ManagedEntry(ctx context.Context, unit string) (Plan, string, error) {
 	p, err := e.receipt()
 	if errors.Is(err, os.ErrNotExist) || err == nil && p.Unit != unit {
-		return "", "", ""
+		return Plan{}, "", nil
 	}
 	if err != nil {
-		return ManagementDrift, err.Error(), ""
+		return Plan{}, "", err
 	}
-	if p, err = e.Inspect(ctx, Request{Unit: unit}); err != nil {
-		return ManagementDrift, err.Error(), ""
+	p, err = e.Inspect(ctx, Request{Unit: unit})
+	if err != nil {
+		return Plan{}, "", err
 	}
 	profiles, err := e.Profiles(p)
 	if err != nil {
-		return ManagementDrift, err.Error(), ""
+		return Plan{}, "", err
 	}
 	for _, profile := range profiles {
 		if profile.Active {
-			return ManagementActive, p.Active, profile.Name
+			return p, profile.Name, nil
 		}
 	}
-	return ManagementActive, p.Active, ""
+	return p, "", nil
 }
 
 func (e Environment) stage(message string) {

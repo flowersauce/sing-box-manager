@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -122,7 +123,7 @@ func TestStatusDisplay(t *testing.T) {
 	var out bytes.Buffer
 	ui := display{Output: termenv.NewOutput(&out, termenv.WithProfile(termenv.Ascii))}
 	ui.status(s)
-	want := "目标      sing-box.service（系统服务）\n状态      运行中 (PID 1455)\n启动命令  /usr/bin/sing-box run\n"
+	want := "状态      运行中 (PID 1455)\n目标      sing-box.service（系统服务）\n启动命令  /usr/bin/sing-box run\n"
 	if got := out.String(); got != want {
 		t.Fatalf("status %q, want %q", got, want)
 	}
@@ -212,19 +213,19 @@ func TestProxyPromptCorrection(t *testing.T) {
 	}
 }
 
-func TestOverviewRecoveryAndAPIStatus(t *testing.T) {
+func TestStatusRecoveryAndAPIStatus(t *testing.T) {
 	var out bytes.Buffer
 	ui := display{Output: termenv.NewOutput(&out, termenv.WithProfile(termenv.Ascii))}
 	s := manager.Status{State: "running", Management: unitsetup.ManagementDrift, ConfigEntry: "请执行 sbm init --undo --service sing-box.service 恢复"}
-	ui.overview(s)
+	ui.status(s)
 	if view := out.String(); !strings.Contains(view, "运行中") || !strings.Contains(view, "需核对") || !strings.Contains(view, s.ConfigEntry) {
 		t.Fatal(view)
 	}
 	out.Reset()
 	s.Management = unitsetup.ManagementActive
 	s.ConfigEntry = "/etc/sbm/active"
-	ui.overview(s)
-	if strings.Contains(out.String(), s.ConfigEntry) {
+	ui.status(s)
+	if !strings.Contains(out.String(), s.ConfigEntry) {
 		t.Fatal(out.String())
 	}
 	out.Reset()
@@ -367,5 +368,27 @@ func TestMixedOutboundColumns(t *testing.T) {
 				t.Fatalf("missing row for %q: %q", n.Tag, view)
 			}
 		}
+	}
+}
+
+func TestStatusSelectionPaths(t *testing.T) {
+	groups := []unitsetup.Group{
+		{Tag: "订阅", Selected: "日本 1"}, {Tag: "PROXY", Selected: "订阅"},
+		{Tag: "MEDIA", Selected: "订阅"}, {Tag: "OTHER", Selected: "direct"},
+	}
+	s := nodeSelection(groups)
+	if !s.Available || !reflect.DeepEqual(s.Paths, [][]string{{"PROXY", "订阅", "日本 1"}, {"MEDIA", "订阅", "日本 1"}, {"OTHER", "direct"}}) {
+		t.Fatal(s)
+	}
+	for _, invalid := range [][]unitsetup.Group{
+		{{Tag: "A", Selected: "A"}},
+		{{Tag: "A", Selected: "B"}, {Tag: "B", Selected: "B"}},
+	} {
+		if nodeSelection(invalid).Available {
+			t.Fatal(invalid)
+		}
+	}
+	if empty := nodeSelection(nil); !empty.Available || len(empty.Paths) != 0 {
+		t.Fatal(empty)
 	}
 }

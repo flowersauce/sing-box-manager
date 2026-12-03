@@ -254,3 +254,39 @@ func selectNode(ctx context.Context, client *unitsetup.GroupsClient, opt options
 	}
 	return nil
 }
+
+// Summaries describe the selected edges, not the routing rules. Start at each
+// independent group and preserve API order and any shared downstream groups.
+func nodeSelection(groups []unitsetup.Group) manager.NodeSelection {
+	next := make(map[string]string, len(groups))
+	selected := make(map[string]bool, len(groups))
+	for _, g := range groups {
+		if _, exists := next[g.Tag]; exists || g.Tag == "" || g.Selected == "" {
+			return manager.NodeSelection{}
+		}
+		next[g.Tag] = g.Selected
+		selected[g.Selected] = true
+	}
+	result := manager.NodeSelection{Available: true}
+	visited := make(map[string]bool, len(groups))
+	for _, g := range groups {
+		if selected[g.Tag] {
+			continue
+		}
+		path := []string{g.Tag}
+		seen := make(map[string]bool)
+		for tag := g.Tag; next[tag] != ""; tag = next[tag] {
+			if seen[tag] {
+				return manager.NodeSelection{}
+			}
+			seen[tag], visited[tag] = true, true
+			path = append(path, next[tag])
+		}
+		result.Paths = append(result.Paths, path)
+	}
+	// A disconnected cycle has no root and cannot describe a selected node.
+	if len(visited) != len(groups) {
+		return manager.NodeSelection{}
+	}
+	return result
+}

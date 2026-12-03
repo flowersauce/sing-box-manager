@@ -98,17 +98,6 @@ var statusLabels = map[string]struct {
 	"maintenance":  {"status.maintenance", yellow},
 }
 
-func (d display) overview(s manager.Status) {
-	d.status(manager.Status{State: s.State, Profile: s.Profile, Autostart: s.Autostart})
-	if s.Management == unitsetup.ManagementDrift {
-		hint := s.ConfigEntry
-		if !strings.Contains(hint, "sbm ") {
-			hint += i18n.T("status.details")
-		}
-		fmt.Fprintln(d, d.color(i18n.T("status.drift"), yellow), hint)
-	}
-}
-
 func (d display) status(s manager.Status) {
 	var rows [][2]string
 	width := 8
@@ -117,9 +106,6 @@ func (d display) status(s manager.Status) {
 			rows = append(rows, [2]string{label, value})
 			width = max(width, runewidth.StringWidth(label))
 		}
-	}
-	if s.Target != nil {
-		row(i18n.T("status.target"), s.Target.Label())
 	}
 	state := s.State
 	if label, ok := statusLabels[state]; ok {
@@ -133,14 +119,31 @@ func (d display) status(s manager.Status) {
 	}
 	row(i18n.T("status.state"), state)
 	row(i18n.T("profile.active"), s.Profile)
+	if nodes := s.CurrentNodes; nodes != nil {
+		label := i18n.T("status.current.nodes")
+		switch {
+		case !nodes.Available:
+			row(label, i18n.T("status.nodes.unavailable"))
+		case len(nodes.Paths) == 0:
+			row(label, i18n.T("status.nodes.empty"))
+		default:
+			for _, path := range nodes.Paths {
+				row(label, strings.Join(path, " → "))
+				label = ""
+			}
+		}
+	}
 	row(i18n.T("status.autostart"), autostartLabel(s.Autostart))
 	row(i18n.T("api.label"), s.APIStatus)
+	if s.Target != nil {
+		row(i18n.T("status.target"), s.Target.Label())
+	}
 	if s.Management != "" {
 		row(i18n.T("status.config.entry"), managementLabel(s.Management, i18n.T)+"  "+s.ConfigEntry)
 	}
 	if s.Target != nil {
-		row(i18n.T("status.start.command"), s.ExecStart)
 		row(i18n.T("status.work.dir"), s.ServiceWorkDir)
+		row(i18n.T("status.start.command"), s.ExecStart)
 	}
 	for _, r := range rows {
 		fmt.Fprintf(d, "%s  %s\n", d.muted(runewidth.FillRight(r[0], width)), r[1])

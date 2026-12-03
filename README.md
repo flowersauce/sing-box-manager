@@ -103,19 +103,19 @@ sbm profile select original
 
 ### 日常操作
 
-直接运行 `sbm` 查看运行状态、活动方案和开机自启。使用 `sbm sing-box status` 查看 PID 和启动命令。节点选择器支持直接键入关键词，Esc 取消。用 `sbm help profile edit` 查看单个动作的用法和示例。
+直接运行 `sbm` 或 `sbm sing-box status` 查看同一份完整状态。运行中的服务通过原生 API 读取当前节点，按独立出站组逐行显示选择链，例如 `PROXY → 订阅组 → 日本 1`。API 暂时不可用时仍显示服务状态，停服时省略节点行。节点选择器支持直接键入关键词，Esc 取消。用 `sbm help profile edit` 查看单个动作的用法和示例。
 
 | 命令 | 行为 |
 |---|---|
 | `sbm sing-box autostart [on\|off]` | 查询或设置绑定系统服务的开机自启，当前运行状态保持不变。 |
-| `sbm sing-box status` | 显示目标、状态、PID 和配置入口。服务模式显示 systemd 提供的启动命令。 |
+| `sbm sing-box status` | 显示服务状态、活动方案、当前节点、自启、配置入口与启动命令。 |
 | `sbm sing-box logs` | 查看绑定单元最近 50 条 journal 记录。`-n 100` 查看最近 100 条，`-f` 持续跟踪，`-n 0 -f` 仅看新记录。按 Ctrl+C 结束跟踪。`--json` 每条记录输出一行 JSON。 |
 | `sbm sing-box node list` | 读取出站组、组内节点和最近延迟，用 ✓ 标出当前选中项。`--json` 输出包含组名、类型、当前选择和成员的数组。 |
 | `sbm sing-box node select` | 节点名、类型与最近延迟按列对齐。按 Ctrl+T 后各行显示 `…`，观察到新的延迟读数便逐行显示毫秒数。等待结束仍无变化的显示「未确认」。期间可继续筛选、移动或确认。切换后从原生 API 读回确认。脚本使用 `sbm sing-box node select --group GROUP --node NODE --json`。 |
 | `sbm sing-box node test` | 选择出站组，通过原生 API 请求核心测量 URL 延迟。脚本使用 `sbm sing-box node test --group GROUP --json`。 |
 | `sbm sing-box start` | 启动绑定目标并返回终端。目标已经运行时返回当前状态。 |
 | `sbm sing-box stop` | 停止已接入的系统服务。 |
-| `sbm sing-box status --json` | 向 stdout 输出结构化状态。无法查询时返回 `unknown` 和非零退出码，原因写入 stderr。 |
+| `sbm sing-box status --json` | 向 stdout 输出结构化状态。运行时的 `current_nodes.available` 表示读取是否成功，`paths` 按组列出选择链。无法查询时返回 `unknown` 和非零退出码，原因写入 stderr。 |
 
 手动选节点适用于 `selector` 组。重启后恢复上次选择依赖核心配置中的 `experimental.cache_file.enabled` 和可写的缓存文件。
 
