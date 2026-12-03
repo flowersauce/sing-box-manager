@@ -1,3 +1,5 @@
+//go:build linux
+
 package main
 
 import (
@@ -66,19 +68,10 @@ func entry(args []string) int {
 			}
 		}
 	}
-	if handled, err := manager.SignalHelper(args); handled {
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		return 0
-	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	out, restoreOut := terminalDisplay(os.Stdout)
-	defer restoreOut()
-	prompt, restorePrompt := terminalDisplay(os.Stderr)
-	defer restorePrompt()
+	out := terminalDisplay(os.Stdout)
+	prompt := terminalDisplay(os.Stderr)
 	err := run(ctx, args, options{out: out, prompt: prompt})
 	switch {
 	case err == nil:
@@ -283,7 +276,7 @@ func run(ctx context.Context, args []string, opt options) error {
 		if err != nil {
 			return err
 		}
-		if b == nil || b.Kind != "systemd" || b.Scope != "system" {
+		if b == nil {
 			return errors.New(i18n.T("autostart.binding"))
 		}
 		s, err := manager.Autostart(ctx, *b, autostart, opt.interactive())
@@ -307,7 +300,7 @@ func run(ctx context.Context, args []string, opt options) error {
 	if err != nil && name != "status" {
 		return err
 	}
-	if s.Target != nil && s.Target.Kind == "systemd" && s.Target.Scope == "system" {
+	if s.Target != nil {
 		env := unitsetup.System()
 		s.Management, s.ConfigEntry, s.Profile = env.ManagedEntry(ctx, s.Target.Unit)
 		if name == "start" && s.State == "running" {

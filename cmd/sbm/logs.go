@@ -1,3 +1,5 @@
+//go:build linux
+
 package main
 
 import (
@@ -38,15 +40,7 @@ func (l logOptions) run(ctx context.Context, store manager.Store, jsonOutput boo
 	if b == nil {
 		return errors.New(i18n.T("logs.bind"))
 	}
-	if b.Kind != "systemd" {
-		return errors.New(i18n.T("logs.service.only"))
-	}
-	args := []string{"--no-pager", "--lines=" + strconv.Itoa(l.lines)}
-	if b.Scope == "user" {
-		args = append(args, "--user-unit="+b.Unit)
-	} else {
-		args = append(args, "--system", "--unit="+b.Unit)
-	}
+	args := []string{"--no-pager", "--lines=" + strconv.Itoa(l.lines), "--system", "--unit=" + b.Unit}
 	if jsonOutput {
 		args = append(args, "--output=json")
 	}

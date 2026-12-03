@@ -1,3 +1,5 @@
+//go:build linux
+
 package main
 
 import (
@@ -8,7 +10,7 @@ import (
 )
 
 func TestLanguagePreference(t *testing.T) {
-	bin, _, _ := isolatedCLI(t)
+	bin := isolatedCLI(t)
 	t.Setenv("LC_ALL", "C")
 	language := func(args ...string) string {
 		return strings.TrimSpace(string(invoke(t, bin, append([]string{"settings", "language"}, args...)...)))

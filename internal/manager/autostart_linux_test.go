@@ -27,7 +27,7 @@ esac
 	if err := os.WriteFile(filepath.Join(dir, "systemctl"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
-	b, err := Service("custom.service", "system")
+	b, err := Service("custom.service")
 	if err != nil {
 		t.Fatal(err)
 	}

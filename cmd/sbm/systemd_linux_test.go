@@ -16,7 +16,7 @@ import (
 )
 
 func TestBoundJournal(t *testing.T) {
-	bin, _, _ := isolatedCLI(t)
+	bin := isolatedCLI(t)
 	dir := fakeSystemd(t)
 	stub := `#!/bin/sh
 printf '%s\n' "$@" > "$FAKE_SYSTEMD/journal-args"
@@ -30,7 +30,7 @@ done
 		t.Fatal(err)
 	}
 	mustFail(t, bin, "sing-box", "logs")
-	seedService(t, "system")
+	seedService(t)
 	mustFail(t, bin, "sing-box", "logs", "-n", "-1")
 	argsPath := filepath.Join(dir, "journal-args")
 	if _, err := os.Stat(argsPath); !os.IsNotExist(err) {
@@ -52,9 +52,8 @@ done
 		t.Fatalf("journal diagnostic: %q, %v", b, err)
 	}
 	t.Setenv("JOURNAL_FAILURE", "")
-	seedService(t, "user")
 	invoke(t, bin, "sing-box", "logs", "-n", "100", "--json")
-	checkArgs("--no-pager", "--lines=100", "--user-unit=fixture.service", "--output=json")
+	checkArgs("--no-pager", "--lines=100", "--system", "--unit=fixture.service", "--output=json")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -70,7 +69,7 @@ done
 	if err != nil || line != "fixture entry\n" {
 		t.Fatalf("follow did not stream: %q, %v", line, err)
 	}
-	checkArgs("--no-pager", "--lines=0", "--user-unit=fixture.service", "--follow")
+	checkArgs("--no-pager", "--lines=0", "--system", "--unit=fixture.service", "--follow")
 	if err = cmd.Process.Signal(os.Interrupt); err != nil {
 		t.Fatal(err)
 	}
@@ -81,29 +80,7 @@ done
 	}
 }
 
-func TestCoreSurvivesTerminalClose(t *testing.T) {
-	terminal, err := exec.LookPath("script")
-	if err != nil {
-		t.Skip("util-linux script is required for the PTY test")
-	}
-	bin, core, work := isolatedCLI(t)
-	seedExecutable(t, core, work, nil, nil)
-	t.Cleanup(func() { invoke(t, bin, "sing-box", "stop") })
-	t.Setenv("SBM_TEST_EXE", bin)
-	t.Setenv("SHELL", "/bin/sh")
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	// script creates a controlling terminal, then closes it when SBM returns.
-	cmd := exec.CommandContext(ctx, terminal, "-qec", `exec "$SBM_TEST_EXE" sing-box start`, "/dev/null")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("PTY start: %v: %s", err, out)
-	}
-	if s := observe(t, bin); s.State != "running" || s.PID <= 0 {
-		t.Fatalf("after closing the controlling terminal: %v", s)
-	}
-}
-
-// Every systemctl call, including discovery and the restore path, goes to a
+// Every systemctl call, including the restore path, goes to a
 // disposable file-backed service. No connection to the machine's system bus.
 func fakeSystemd(t *testing.T) string {
 	t.Helper()
@@ -120,7 +97,7 @@ echo "$*" >> calls
 unit="${!#}"
 verb=
 for arg; do
-  case "$arg" in show|start|stop|is-active|list-units|list-unit-files) verb=$arg;; esac
+  case "$arg" in show|start|stop|is-active) verb=$arg;; esac
 done
 case "$verb" in
   show)
@@ -143,7 +120,6 @@ case "$verb" in
     if [[ "$unit" == *.timer ]]; then echo dead > timer; exit; fi
     [[ "$unit" == fixture.service ]] || exit 5
     echo inactive > active;;
-  list-*) echo 'sing-box.service enabled'; echo 'sing-box@.service disabled';;
   *) exit 7;;
 esac
 `
@@ -154,9 +130,9 @@ esac
 }
 
 func TestSystemdBinding(t *testing.T) {
-	bin, _, _ := isolatedCLI(t)
+	bin := isolatedCLI(t)
 	dir := fakeSystemd(t)
-	seedService(t, "user")
+	seedService(t)
 	if s := observe(t, bin); s.State != "running" || s.PID != 1234 {
 		t.Fatal(s)
 	}
@@ -174,7 +150,7 @@ func TestSystemdBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, action := range []string{"start", "stop"} {
-		want := "--user --no-pager --no-ask-password " + action + " -- fixture.service"
+		want := "--system --no-pager --no-ask-password " + action + " -- fixture.service"
 		if !strings.Contains(string(data), want) {
 			t.Fatalf("missing %q: %s", want, data)
 		}
@@ -187,15 +163,60 @@ func TestSystemdBinding(t *testing.T) {
 	}
 }
 
+func TestStoredBindingRequiresSystemService(t *testing.T) {
+	bin := isolatedCLI(t)
+	dir := fakeSystemd(t)
+	config := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "sbm")
+	if err := os.MkdirAll(config, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, binding := range []string{
+		`{"kind":"executable","unit":"fixture.service","scope":"system"}`,
+		`{"kind":"systemd","unit":"fixture.service","scope":"user"}`,
+		`{"kind":"systemd","unit":"--all","scope":"system"}`,
+	} {
+		if err := os.WriteFile(filepath.Join(config, "binding.json"), []byte(binding), 0600); err != nil {
+			t.Fatal(err)
+		}
+		mustFail(t, bin, "sing-box", "stop")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "calls")); !os.IsNotExist(err) {
+		t.Fatal("invalid binding reached systemctl", err)
+	}
+}
+
+func TestConcurrentSystemServiceStarts(t *testing.T) {
+	bin := isolatedCLI(t)
+	dir := fakeSystemd(t)
+	seedService(t)
+	invoke(t, bin, "sing-box", "stop")
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { results <- exec.Command(bin, "sing-box", "start", "--no-input").Run() }()
+	}
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls, err := os.ReadFile(filepath.Join(dir, "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(calls), " start -- fixture.service"); n != 1 {
+		t.Fatalf("%d start calls, want one: %s", n, calls)
+	}
+}
+
 func TestManualAcceptanceScript(t *testing.T) {
 	for _, scenario := range []string{"preflight", "wrong binding", "unhealthy baseline", "timer failed", "success", "recovery"} {
 		t.Run(scenario, func(t *testing.T) {
 			if os.Geteuid() == 0 && (scenario == "success" || scenario == "timer failed" || scenario == "recovery") {
 				t.Skip("live-mode script requires an ordinary user")
 			}
-			bin, _, _ := isolatedCLI(t)
+			bin := isolatedCLI(t)
 			dir := fakeSystemd(t)
-			seedService(t, "system")
+			seedService(t)
 			sudo := `#!/bin/bash
 set -eu
 cd "$FAKE_SYSTEMD"
@@ -265,8 +286,7 @@ esac
 func TestNodePromptPTY(t *testing.T) {
 	const key = "SBM_NODE_PROMPT_PTY"
 	if os.Getenv(key) == "1" {
-		ui, restore := terminalDisplay(os.Stderr)
-		defer restore()
+		ui := terminalDisplay(os.Stderr)
 		tag, err := ui.nodePrompt("PROXY", "Tokyo", []unitsetup.Node{{Tag: "Tokyo"}, {Tag: "Singapore-with-long-name", DelayMS: 200}}).run(t.Context(), func(ctx context.Context, publish func([]unitsetup.Node)) error {
 			publish([]unitsetup.Node{{Tag: "Singapore-with-long-name", DelayMS: 123}})
 			<-ctx.Done() // The second node stays pending while the user selects.

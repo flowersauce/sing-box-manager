@@ -1,3 +1,5 @@
+//go:build linux
+
 package manager
 
 import (
@@ -6,9 +8,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"runtime"
-	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -18,8 +17,8 @@ import (
 
 const ErrUnitMissing = i18n.MessageError("systemd.unit.missing")
 
-func systemctl(ctx context.Context, scope string, interactive bool, args ...string) (string, error) {
-	opts := []string{"--" + scope, "--no-pager"}
+func systemctl(ctx context.Context, interactive bool, args ...string) (string, error) {
+	opts := []string{"--system", "--no-pager"}
 	if !interactive {
 		opts = append(opts, "--no-ask-password")
 	}
@@ -41,47 +40,12 @@ func systemctl(ctx context.Context, scope string, interactive bool, args ...stri
 	return string(out), err
 }
 
-// Discover reads names only. An unavailable user/system bus does not prevent
-// binding an explicitly named target or finding an executable on PATH.
-func Discover(ctx context.Context) []Binding {
-	var found []Binding
-	if runtime.GOOS == "linux" {
-		for _, scope := range []string{"system", "user"} {
-			for _, verb := range []string{"list-units", "list-unit-files"} {
-				read, cancel := context.WithTimeout(ctx, 2*time.Second)
-				out, _ := systemctl(read, scope, false, verb, "--type=service", "--all", "--no-legend", "--plain", "sing-box.service", "sing-box@*.service")
-				cancel()
-				for _, line := range strings.Split(out, "\n") {
-					fields := strings.Fields(line)
-					if len(fields) == 0 {
-						continue
-					}
-					unit := fields[0]
-					if unit != "sing-box.service" && !strings.HasPrefix(unit, "sing-box@") {
-						continue
-					}
-					b, err := Service(unit, scope)
-					if err == nil && !slices.ContainsFunc(found, func(v Binding) bool { return v.Unit == unit && v.Scope == scope }) {
-						found = append(found, b)
-					}
-				}
-			}
-		}
-	}
-	// For identical names, keep the system unit ahead of the user unit.
-	sort.SliceStable(found, func(i, j int) bool { return found[i].Unit < found[j].Unit })
-	if bin, err := corePath("sing-box"); err == nil {
-		found = append(found, Binding{Kind: "executable", Binary: bin})
-	}
-	return found
-}
-
 // ServiceStatus reads the effective unit, including local drop-ins.
 func ServiceStatus(ctx context.Context, b Binding) (Status, error) {
 	s := Status{Target: &b, State: "unknown"}
 	read, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := systemctl(read, b.Scope, false, "show", "--property=LoadState,ActiveState,SubState,MainPID,ExecStart,WorkingDirectory,UnitFileState", "--", b.Unit)
+	out, err := systemctl(read, false, "show", "--property=LoadState,ActiveState,SubState,MainPID,ExecStart,WorkingDirectory,UnitFileState", "--", b.Unit)
 	var load, active string
 	for _, line := range strings.Split(out, "\n") {
 		key, val, _ := strings.Cut(line, "=")
@@ -143,7 +107,7 @@ func changeService(ctx context.Context, b Binding, action string, interactive bo
 	if reached(status) {
 		return status, nil
 	}
-	_, err = systemctl(ctx, b.Scope, interactive, action, "--", b.Unit)
+	_, err = systemctl(ctx, interactive, action, "--", b.Unit)
 	if err != nil {
 		return status, fmt.Errorf("%s %s (%s): %w", action, b.Unit, b.Scope, err)
 	}
@@ -166,7 +130,7 @@ func Autostart(ctx context.Context, b Binding, mode string, interactive bool) (S
 	if s.Autostart == want {
 		return s, nil
 	}
-	if _, err = systemctl(ctx, b.Scope, interactive, action, "--", b.Unit); err != nil {
+	if _, err = systemctl(ctx, interactive, action, "--", b.Unit); err != nil {
 		return s, err
 	}
 	s, err = ServiceStatus(ctx, b)

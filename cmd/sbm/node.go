@@ -1,3 +1,5 @@
+//go:build linux
+
 package main
 
 import (
@@ -26,7 +28,7 @@ func boundGroups(ctx context.Context, store manager.Store) (*unitsetup.GroupsCli
 	if err != nil {
 		return nil, err
 	}
-	if b == nil || b.Kind != "systemd" || b.Scope != "system" {
+	if b == nil {
 		return nil, errors.New(i18n.T("init.required"))
 	}
 	return unitsetup.System().GroupsClient(ctx, b.Unit)

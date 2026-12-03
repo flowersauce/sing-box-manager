@@ -1,3 +1,5 @@
+//go:build linux
+
 package main
 
 import (
@@ -11,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 
 	"github.com/erikgeiser/promptkit"
 	"github.com/flowersauce/sing-box-manager/internal/i18n"
@@ -40,16 +41,13 @@ func (s *initOptions) flags(f *flag.FlagSet) {
 	f.StringVar(&s.approved, "approved-plan", "", i18n.T("init.approved"))
 }
 func (s initOptions) run(ctx context.Context, store manager.Store, opt options) error {
-	if runtime.GOOS != "linux" {
-		return errors.New(i18n.T("init.linux.only"))
-	}
 	if s.Unit != "sing-box.service" && !s.Undo {
 		return errors.New(i18n.T("init.unit.only"))
 	}
 	env := unitsetup.System()
 	s.AutoCreate = !s.Undo
 	animate := opt.interactive() && !s.preview && !s.yes && !s.Undo && s.approved == "" && s.Proxy == ""
-	if _, err := manager.Service(s.Unit, "system"); err != nil {
+	if _, err := manager.Service(s.Unit); err != nil {
 		return err
 	}
 	u, err := url.Parse(s.URL)
@@ -82,7 +80,7 @@ func (s initOptions) run(ctx context.Context, store manager.Store, opt options) 
 		if err != nil {
 			return err
 		}
-		same := bound != nil && bound.Kind == "systemd" && bound.Scope == "system" && bound.Unit == s.Unit
+		same := bound != nil && bound.Unit == s.Unit
 		result, x := inspectWithLogo(ctx, opt.prompt, env, s.Request, same)
 		if x != nil || result.result != "" {
 			return x
@@ -116,8 +114,8 @@ func (s initOptions) run(ctx context.Context, store manager.Store, opt options) 
 		if !p.ProfilesReady {
 			return errors.New(i18n.T("init.incomplete"))
 		}
-		if bound == nil || bound.Kind != "systemd" || bound.Scope != "system" || bound.Unit != p.Unit {
-			target, _ := manager.Service(p.Unit, "system")
+		if bound == nil || bound.Unit != p.Unit {
+			target, _ := manager.Service(p.Unit)
 			if err := store.Bind(ctx, target); err != nil {
 				return err
 			}
@@ -275,7 +273,7 @@ func (s initOptions) run(ctx context.Context, store manager.Store, opt options) 
 			return fmt.Errorf(i18n.T("init.snapshot.failed"), err)
 		}
 		reportGroups()
-		b, _ := manager.Service(p.Unit, "system")
+		b, _ := manager.Service(p.Unit)
 		if err = store.Bind(ctx, b); err != nil {
 			return fmt.Errorf(i18n.T("init.bind.failed"), err, p.Unit)
 		}

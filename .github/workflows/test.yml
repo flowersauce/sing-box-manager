@@ -5,6 +5,7 @@ permissions:
 
 jobs:
   test:
+    name: Linux / Arch ${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
@@ -30,6 +31,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends pacman-package-manager makepkg libarchive-tools zstd
           sudo install -d -o "$(id -u)" -g "$(id -g)" /var/lib/pacman
       - name: Build and check Arch package
+        id: package
         shell: bash
         env:
           SBM_ARCH: ${{ matrix.arch }}
@@ -44,6 +46,7 @@ jobs:
           # Arch runtime dependencies are recorded in the package for pacman to resolve.
           makepkg --config "$config" --nodeps --noconfirm
           package=$(makepkg --config "$config" --packagelist)
+          printf 'path=%s\n' "$package" >> "$GITHUB_OUTPUT"
           pacman -Qp "$package"
           bsdtar -xOf "$package" .PKGINFO | grep -Fx "arch = $SBM_ARCH"
           extracted=$(mktemp -d)
@@ -57,5 +60,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: arch-${{ matrix.arch }}
-          path: dist/*.pkg.tar.zst
+          path: ${{ steps.package.outputs.path }}
           if-no-files-found: error

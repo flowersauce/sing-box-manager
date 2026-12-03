@@ -1,3 +1,5 @@
+//go:build linux
+
 package manager
 
 import (
@@ -7,37 +9,26 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/flowersauce/sing-box-manager/internal/i18n"
+	"golang.org/x/sys/unix"
 )
 
 type Store struct {
 	configDir string
-	stateDir  string
 }
 
 func UserStore() (Store, error) {
-	if runtime.GOOS == "windows" {
-		root := os.Getenv("LOCALAPPDATA")
-		if !filepath.IsAbs(root) {
-			return Store{}, errors.New(i18n.T("store.localappdata"))
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(dir) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return Store{}, err
 		}
-		root = filepath.Join(root, "SBM")
-		return Store{root, filepath.Join(root, "state")}, nil
+		dir = filepath.Join(home, ".config")
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return Store{}, err
-	}
-	xdg := func(key, fallback string) string {
-		if p := os.Getenv(key); filepath.IsAbs(p) {
-			return filepath.Join(p, "sbm")
-		}
-		return filepath.Join(home, fallback, "sbm")
-	}
-	return Store{xdg("XDG_CONFIG_HOME", ".config"), xdg("XDG_STATE_HOME", ".local/state")}, nil
+	return Store{configDir: filepath.Join(dir, "sbm")}, nil
 }
 
 func readJSON(path string, value any) error {
@@ -89,36 +80,12 @@ func (s Store) binding() (*Binding, error) {
 	return &b, b.validate()
 }
 
-type processRecord struct {
-	Target   Binding `json:"target"`
-	PID      int     `json:"pid"`
-	Identity string  `json:"identity"`
-}
-
-func (s Store) recordPath() string { return filepath.Join(s.stateDir, "process.json") }
-func (s Store) logPath() string    { return filepath.Join(s.stateDir, "core.log") }
-
-func (s Store) record() (*processRecord, error) {
-	var r processRecord
-	err := readJSON(s.recordPath(), &r)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+func tryLock(f *os.File) (bool, error) {
+	err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+	if errors.Is(err, unix.EWOULDBLOCK) {
+		return false, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	if r.PID <= 0 || r.Identity == "" || r.Target.Kind != "executable" {
-		return nil, fmt.Errorf(i18n.T("store.record.invalid"), s.recordPath())
-	}
-	return &r, r.Target.validate()
-}
-
-func (s Store) clearRecord() error {
-	err := os.Remove(s.recordPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
+	return err == nil, err
 }
 
 // Closing the descriptor releases the kernel lock, including on CLI crashes.
@@ -165,7 +132,7 @@ func (s Store) ForgetService(ctx context.Context, unit string) error {
 	if err != nil {
 		return err
 	}
-	if b != nil && b.Kind == "systemd" && b.Scope == "system" && b.Unit == unit {
+	if b != nil && b.Unit == unit {
 		return os.Remove(filepath.Join(s.configDir, "binding.json"))
 	}
 	return nil

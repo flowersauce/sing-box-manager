@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/flowersauce/sing-box-manager/internal/i18n"
-	"github.com/flowersauce/sing-box-manager/internal/manager"
 	"golang.org/x/sys/unix"
 )
 
@@ -52,7 +51,7 @@ func (e Environment) applyLocked(ctx context.Context, r Request, id string) (err
 	account := "sing-box"
 	if !p.Undo {
 		if p.Create && e.Root == "/" {
-			pid, x := manager.ExternalCore(r.Binary)
+			pid, x := existingCorePID(r.Binary)
 			if x != nil {
 				return x
 			}
@@ -370,4 +369,35 @@ func clientBinary(binary string) string {
 		}
 	}
 	return "/usr/bin/sing-box"
+}
+
+// Check for a running core before creating a second launcher for the same binary.
+func existingCorePID(binary string) (int, error) {
+	file, err := os.Stat(binary)
+	if err != nil {
+		return 0, err
+	}
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return 0, err
+	}
+	for _, entry := range entries {
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil {
+			continue
+		}
+		dir := filepath.Join("/proc", entry.Name())
+		info, err := os.Stat(filepath.Join(dir, "exe"))
+		if err == nil && os.SameFile(file, info) {
+			return pid, nil
+		}
+		// A matching but unreadable process may be a system-owned core.
+		if errors.Is(err, os.ErrPermission) {
+			comm, _ := os.ReadFile(filepath.Join(dir, "comm"))
+			if strings.TrimSpace(string(comm)) == filepath.Base(binary) {
+				return 0, fmt.Errorf(i18n.T("setup.external.unreadable"), pid)
+			}
+		}
+	}
+	return 0, nil
 }

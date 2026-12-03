@@ -1,3 +1,5 @@
+//go:build linux
+
 package main
 
 import (
@@ -63,8 +65,7 @@ func TestDownloadLinkVisibleAfterConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	d, restore := terminalDisplay(f)
-	defer restore()
+	d := terminalDisplay(f)
 	m := textinput.NewModel(d.linkPrompt())
 	m.Init()
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})

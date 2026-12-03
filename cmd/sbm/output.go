@@ -1,3 +1,5 @@
+//go:build linux
+
 package main
 
 import (
@@ -40,16 +42,14 @@ func (d display) beginInteraction() {
 	}
 }
 
-func terminalDisplay(f *os.File) (display, func() error) {
+func terminalDisplay(f *os.File) display {
 	output := termenv.NewOutput(f)
 	if supportsColor(f, output.Profile) {
-		if restore, err := termenv.EnableVirtualTerminalProcessing(output); err == nil {
-			output.Profile = termenv.ANSI
-			return display{Output: output, started: new(bool)}, restore
-		}
+		output.Profile = termenv.ANSI
+	} else {
+		output.Profile = termenv.Ascii
 	}
-	output.Profile = termenv.Ascii
-	return display{Output: output, started: new(bool)}, func() error { return nil }
+	return display{Output: output, started: new(bool)}
 }
 
 func supportsColor(f *os.File, profile termenv.Profile) bool {
@@ -84,11 +84,11 @@ var statusLabels = map[string]struct {
 	text  string
 	color termenv.Color
 }{
-	"running":      {"status.running", green},
-	"stopped":      {"status.stopped", nil},
-	"unbound":      {"status.unbound", nil},
-	"unknown":      {"status.unknown", yellow},
-	"external":     {"status.external", nil},
+	"running": {"status.running", green},
+	"stopped": {"status.stopped", nil},
+	"unbound": {"status.unbound", nil},
+	"unknown": {"status.unknown", yellow},
+
 	"failed":       {"status.failed", red},
 	"active":       {"status.active", green},
 	"activating":   {"status.activating", yellow},
@@ -138,12 +138,7 @@ func (d display) status(s manager.Status) {
 	if s.Management != "" {
 		row(i18n.T("status.config.entry"), managementLabel(s.Management, i18n.T)+"  "+s.ConfigEntry)
 	}
-	if s.Target != nil && s.Target.Kind == "executable" {
-		row(i18n.T("status.work.dir"), s.Target.WorkDir)
-		row(i18n.T("status.config.files"), strings.Join(s.Target.Configs, ", "))
-		row(i18n.T("status.config.dirs"), strings.Join(s.Target.ConfigDirs, ", "))
-		row(i18n.T("status.start.log"), s.Log)
-	} else if s.Target != nil {
+	if s.Target != nil {
 		row(i18n.T("status.start.command"), s.ExecStart)
 		row(i18n.T("status.work.dir"), s.ServiceWorkDir)
 	}

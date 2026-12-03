@@ -94,7 +94,7 @@ trap finish EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-bound=(env "XDG_CONFIG_HOME=$scratch/config" "XDG_STATE_HOME=$scratch/state" "$sbm")
+bound=(env "XDG_CONFIG_HOME=$scratch/config" "$sbm")
 mkdir -p "$scratch/config/sbm"
 "$sbm" sing-box status --json | jq -e --arg unit "$unit" '.target | select(.kind=="systemd" and .scope=="system" and .unit==$unit)' > "$scratch/config/sbm/binding.json" || die "绑定在预检后发生了变化"
 sudo -v

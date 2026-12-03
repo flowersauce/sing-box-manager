@@ -1,3 +1,5 @@
+//go:build linux
+
 package main
 
 import (
@@ -31,8 +33,7 @@ func TestConfirmationColors(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	plain, restore := terminalDisplay(f)
-	defer restore()
+	plain := terminalDisplay(f)
 	if got, want := plain.completed("已绑定", "core"), "✓ 已绑定  core"; got != want {
 		t.Fatalf("redirected confirmation %q, want %q", got, want)
 	}

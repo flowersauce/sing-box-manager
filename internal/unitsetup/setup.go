@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package unitsetup manages a single system-wide sing-box configuration entry.
 package unitsetup
 

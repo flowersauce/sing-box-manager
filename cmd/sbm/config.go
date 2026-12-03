@@ -1,3 +1,5 @@
+//go:build linux
+
 package main
 
 import (
@@ -108,7 +110,7 @@ func (o configOptions) run(ctx context.Context, store manager.Store, opt options
 	if err != nil {
 		return err
 	}
-	if b == nil || b.Kind != "systemd" || b.Scope != "system" {
+	if b == nil {
 		return errors.New(i18n.T("init.required"))
 	}
 	env := unitsetup.System()
