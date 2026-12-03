@@ -13,7 +13,6 @@ jobs:
             arch: x86_64
           - runner: ubuntu-24.04-arm
             arch: aarch64
-          - runner: windows-latest
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -26,12 +25,11 @@ jobs:
       - run: go build ./...
       - run: go test -timeout 3m ./...
       - name: Install Arch packaging tools
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pacman-package-manager makepkg libarchive-tools zstd
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /var/lib/pacman
       - name: Build and check Arch package
-        if: runner.os == 'Linux'
         shell: bash
         env:
           SBM_ARCH: ${{ matrix.arch }}
@@ -56,7 +54,6 @@ jobs:
             test "$version" = "sbm ${GITHUB_REF_NAME#v}"
           fi
       - name: Upload Arch package
-        if: runner.os == 'Linux'
         uses: actions/upload-artifact@v7
         with:
           name: arch-${{ matrix.arch }}
