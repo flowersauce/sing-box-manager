@@ -147,13 +147,20 @@ func probeGroups(ctx context.Context, binary, endpoint, secret string) (int, err
 	return 1 + strings.Count(out, "\n"), nil
 }
 func groupQuery(ctx context.Context, binary, endpoint, secret string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+	return apiQuery(ctx, binary, endpoint, secret, append([]string{"group"}, args...)...)
+}
+
+func apiQuery(ctx context.Context, binary, endpoint, secret string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3500*time.Millisecond)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, clientBinary(binary), append([]string{"api", "group"}, args...)...)
+	cmd := exec.CommandContext(ctx, clientBinary(binary), append([]string{"api"}, args...)...)
 	cmd.Env = append(os.Environ(), "BOX_API_URL="+endpoint, "BOX_API_SECRET="+secret, "NO_PROXY=*", "no_proxy=*")
 	out, err := cmd.Output()
 	if err == nil {
 		return strings.TrimRight(string(out), "\r\n"), nil
+	}
+	if ctx.Err() != nil {
+		return "", ctx.Err()
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && strings.Contains(strings.ToLower(string(exit.Stderr)), "unauthenticated") {

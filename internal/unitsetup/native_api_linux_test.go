@@ -169,9 +169,15 @@ func TestCoreNativeAPI(t *testing.T) {
 			}
 			p := Plan{Active: c.dir, APIURL: "http://" + c.address, Command: c.bin + " -D " + c.dir + " run"}
 			ctx := context.Background()
-			client, err := System().groupsClient(ctx, p)
+			client, err := System().ClientForPlan(ctx, p)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if rows, err := client.Connections(ctx, true); err != nil || len(rows) != 0 {
+				t.Fatalf("idle core: %v, %v", rows, err)
+			}
+			if traffic, err := client.Traffic(ctx); err != nil || traffic.Uplink == "" || traffic.Downlink == "" {
+				t.Fatalf("native traffic: %v, %v", traffic, err)
 			}
 			got, err := client.List(ctx)
 			if err != nil {

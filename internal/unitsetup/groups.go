@@ -42,10 +42,10 @@ func (e Environment) GroupsClient(ctx context.Context, unit string) (*GroupsClie
 	if !p.Running {
 		return nil, errors.New(i18n.T("groups.service.stopped"))
 	}
-	return e.groupsClient(ctx, p)
+	return e.ClientForPlan(ctx, p)
 }
 
-func (e Environment) groupsClient(ctx context.Context, p Plan) (*GroupsClient, error) {
+func (e Environment) ClientForPlan(ctx context.Context, p Plan) (*GroupsClient, error) {
 	endpoint, key, err := e.credentials(ctx, p, true)
 	if err != nil {
 		return nil, err
@@ -55,7 +55,7 @@ func (e Environment) groupsClient(ctx context.Context, p Plan) (*GroupsClient, e
 
 // CurrentGroups reuses the plan inspected for the status display.
 func (e Environment) CurrentGroups(ctx context.Context, p Plan) ([]Group, error) {
-	client, err := e.groupsClient(ctx, p)
+	client, err := e.ClientForPlan(ctx, p)
 	if err != nil {
 		return nil, err
 	}

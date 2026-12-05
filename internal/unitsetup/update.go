@@ -72,7 +72,7 @@ func (e Environment) updateProfile(ctx context.Context, p Plan, dir string, c Pr
 	if err = e.verify(ctx, p, previous, true); err != nil {
 		return fmt.Errorf(i18n.T("update.baseline.failed"), err)
 	}
-	client, err := e.groupsClient(ctx, p)
+	client, err := e.ClientForPlan(ctx, p)
 	if err != nil {
 		return err
 	}
@@ -163,7 +163,7 @@ func (e Environment) restartUpdated(ctx context.Context, p Plan, r Request, sele
 	if _, err := e.ctl(ctx, "restart", p.Unit); err != nil {
 		return fmt.Errorf(i18n.T("profile.restart.failed"), err)
 	}
-	client, err := e.groupsClient(ctx, p)
+	client, err := e.ClientForPlan(ctx, p)
 	if err != nil {
 		return err
 	}
