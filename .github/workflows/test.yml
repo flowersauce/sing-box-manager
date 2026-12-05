@@ -28,7 +28,7 @@ jobs:
       - name: Install Arch packaging tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pacman-package-manager makepkg libarchive-tools zstd
+          sudo apt-get install -y --no-install-recommends pacman-package-manager makepkg libarchive-tools zstd zsh fish
           sudo install -d -o "$(id -u)" -g "$(id -g)" /var/lib/pacman
       - name: Build and check Arch package
         id: package
@@ -50,7 +50,12 @@ jobs:
           pacman -Qp "$package"
           bsdtar -xOf "$package" .PKGINFO | grep -Fx "arch = $SBM_ARCH"
           extracted=$(mktemp -d)
-          bsdtar -xf "$package" -C "$extracted" usr/bin/sbm
+          bsdtar -xf "$package" -C "$extracted"
+          export PATH="$extracted/usr/bin:$PATH"
+          export SBM_SHARE="$extracted/usr/share"
+          bash -c 'source "$SBM_SHARE/bash-completion/completions/sbm"; COMP_WORDS=(sbm sing-box con); COMP_CWORD=2; _sbm; [[ ${COMPREPLY[0]} == connection ]]'
+          zsh -fc 'words=(sbm sing-box con); CURRENT=3; compadd(){ (( ${candidates[(Ie)connection]} > 0 )); }; _files(){ return 1; }; source "$SBM_SHARE/zsh/site-functions/_sbm"'
+          fish --no-config -c 'source "$SBM_SHARE/fish/vendor_completions.d/sbm.fish"; complete -C "sbm sing-box con"' | grep -Fx connection
           version=$("$extracted/usr/bin/sbm" --version)
           printf '%s\n' "$version"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then

@@ -48,6 +48,10 @@ func main() {
 }
 
 func entry(args []string) int {
+	if len(args) > 0 && args[0] == "__complete" {
+		complete(args[1:])
+		return 0
+	}
 	_ = i18n.Set("auto")
 	// A privileged helper receives only the resolved catalog ID from the
 	// caller. It never needs access to the caller's settings directory.
@@ -98,6 +102,7 @@ func run(ctx context.Context, args []string, opt options) error {
 	root := flag.NewFlagSet("sbm", flag.ContinueOnError)
 	root.SetOutput(io.Discard)
 	opt.flags(root)
+	watch := root.Bool("watch", false, i18n.T("watch.flag"))
 	showVersion := root.Bool("version", false, i18n.T("flag.version"))
 	if err := root.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -123,6 +128,9 @@ func run(ctx context.Context, args []string, opt options) error {
 		}
 		name, args = args[0], append(args[1:], "--help")
 	}
+	if *watch && !defaultCommand && name != "sing-box" {
+		return errors.New(i18n.T("watch.invalid"))
+	}
 	if name == "settings" {
 		return settingsCommand(args, opt)
 	}
@@ -133,7 +141,7 @@ func run(ctx context.Context, args []string, opt options) error {
 		}
 		name, args = args[0], args[1:]
 		switch name {
-		case "node", "status", "logs", "start", "stop", "autostart":
+		case "connection", "node", "status", "logs", "start", "stop", "autostart":
 		default:
 			return fmt.Errorf(i18n.T("core.unknown"), name)
 		}
@@ -155,6 +163,16 @@ func run(ctx context.Context, args []string, opt options) error {
 		if configAction != "list" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 			configArg, args = args[0], args[1:]
 		}
+	}
+	if name == "connection" {
+		if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+			fmt.Println(i18n.T("connection.help"))
+			return nil
+		}
+		if args[0] != "list" {
+			return fmt.Errorf(i18n.T("cli.extra"), args[0], "sbm sing-box connection")
+		}
+		name, args = "connection list", args[1:]
 	}
 	if name == "node" {
 		if len(args) > 0 && (args[0] == "list" || args[0] == "select" || args[0] == "test") {
@@ -187,7 +205,9 @@ func run(ctx context.Context, args []string, opt options) error {
 	case "node test":
 		f.StringVar(&group, "group", "", i18n.T("node.group"))
 		f.DurationVar(&wait, "wait", defaultLatencyWait, i18n.T("node.wait"))
-	case "autostart", "status", "start", "stop", "node list":
+	case "status", "connection list":
+		f.BoolVar(watch, "watch", *watch, i18n.T("watch.flag"))
+	case "autostart", "start", "stop", "node list":
 	default:
 		return fmt.Errorf(i18n.T("root.unknown"), name)
 	}
@@ -214,6 +234,8 @@ func run(ctx context.Context, args []string, opt options) error {
 				fmt.Println(i18n.T(initHelp))
 			} else if name == "profile" {
 				fmt.Println(profileHelp(configAction))
+			} else if name == "status" || name == "connection list" {
+				fmt.Println(i18n.T("help.usage") + path + " [--watch] [--json] [--no-input]")
 			} else if name == "autostart" {
 				fmt.Println(i18n.T("autostart.help"))
 			} else if name == "logs" {
@@ -236,6 +258,16 @@ func run(ctx context.Context, args []string, opt options) error {
 	}
 	store, err := manager.UserStore()
 	if err != nil {
+		return err
+	}
+	if *watch && name != "connection list" && name != "status" {
+		return errors.New(i18n.T("watch.invalid"))
+	}
+	if *watch || name == "connection list" {
+		err := monitor(ctx, store, opt, name, *watch)
+		if ctx.Err() != nil {
+			return nil
+		}
 		return err
 	}
 	if name == "profile" {

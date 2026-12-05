@@ -1,0 +1,5 @@
+#compdef sbm
+local -a candidates previous
+previous=("${(@)words[2,CURRENT-1]}")
+candidates=("${(@f)$(command sbm __complete "${previous[@]}")}")
+compadd -a candidates || _files

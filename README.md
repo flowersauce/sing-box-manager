@@ -129,6 +129,19 @@ sbm profile select original
 
 交互式服务启停按系统权限策略授权。脚本中使用 `--no-input` 可禁用交互和授权提示。
 
+### 补全与实时流量
+
+Arch 包自带 Bash、Zsh 和 Fish 补全。启用相应 Shell 的标准补全后，按 Tab 可补全命令、选项和固定值。
+
+```sh
+sbm --watch
+sbm sing-box status --watch
+sbm sing-box connection list
+sbm sing-box connection list --watch
+```
+
+前两条命令从核心读取整体上下行速率和累计量，同时显示活动方案与节点。连接列表显示当前活动连接；实时列表按双向合计速率排序。终端按 Ctrl+C 退出。添加 `--json` 可获取结构化快照，配合 `--watch` 时每行一份 JSON。速率和累计量保留核心报告的单位与精度。
+
 ## 本地文件
 
 当前用户的绑定设置位于 `$XDG_CONFIG_HOME/sbm/binding.json`，默认位于 `~/.config/sbm/binding.json`。系统接入记录和方案库位于 `/etc/sbm/`。
