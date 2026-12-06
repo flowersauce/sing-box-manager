@@ -44,10 +44,10 @@ func (d display) beginInteraction() {
 
 func terminalDisplay(f *os.File) display {
 	output := termenv.NewOutput(f)
-	if supportsColor(f, output.Profile) {
-		output.Profile = termenv.ANSI
-	} else {
+	if !supportsColor(f, output.Profile) {
 		output.Profile = termenv.Ascii
+	} else if output.Profile == termenv.Ascii {
+		output.Profile = termenv.ANSI
 	}
 	return display{Output: output, started: new(bool)}
 }

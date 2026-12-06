@@ -1,7 +1,7 @@
 pkgbase = sing-box-manager
 	pkgdesc = CLI manager for the sing-box system service
 	pkgver = 0.1.0rc2
-	pkgrel = 1
+	pkgrel = 13
 	url = https://github.com/flowersauce/sing-box-manager
 	arch = x86_64
 	arch = aarch64

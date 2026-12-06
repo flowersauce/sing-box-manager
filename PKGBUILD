@@ -3,7 +3,7 @@ pkgname=sing-box-manager
 _version=0.1.0-rc.2
 # Keep the RC suffix attached so pacman sorts it before the final release.
 pkgver=${_version/-rc./rc}
-pkgrel=1
+pkgrel=13
 pkgdesc='CLI manager for the sing-box system service'
 arch=('x86_64' 'aarch64')
 url='https://github.com/flowersauce/sing-box-manager'
