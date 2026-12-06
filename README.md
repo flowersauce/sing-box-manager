@@ -6,7 +6,7 @@ SBM 是面向 Linux 系统级 systemd 的轻量级 sing-box 命令行管理器�
 
 ## 开始使用
 
-使用 Go 1.25 或更新版本在仓库根目录构建。
+使用 Go 1.25 或更新版本在仓库根目录构建。1.25 是最低版本要求；实际使用系统中的 Go 编译器，新版本 Go 可以直接使用。
 
 ```sh
 # Arch Linux
@@ -31,15 +31,25 @@ sbm settings language --json
 
 默认跟随系统，按 `LC_ALL`、`LC_MESSAGES`、`LANG` 的顺序取第一个非空值。中文区域使用简体中文，英文、`C` 和暂未支持的区域使用英文。偏好保存在 `$XDG_CONFIG_HOME/sbm/settings.json`，默认是 `~/.config/sbm/settings.json`。
 
-### Arch Linux 本地安装和卸载
+### Arch Linux 安装和卸载
 
-Arch 包提供 `x86_64` 和 `aarch64` 两种构建。下载与 `uname -m` 一致的包，用 `sudo pacman -U <包文件>` 安装。也可以在仓库根目录用普通用户构建并安装。
+Arch 包提供 `x86_64` 和 `aarch64` 两种构建。从 [GitHub Releases](https://github.com/flowersauce/sing-box-manager/releases) 下载与 `uname -m` 一致的包，用 `sudo pacman -U <包文件>` 安装。
+
+仓库根目录的 `PKGBUILD` 下载固定版本源码并校验 SHA-256，适用于独立的 makepkg / AUR 构建。使用普通用户运行：
 
 ```sh
 makepkg -si
 ```
 
-安装后运行 `sbm init` 接入服务。这个包只提供 SBM，系统需另外安装 sing-box 核心。
+构建当前工作区的修改时，使用以下脚本。它将当前代码打包为临时源码快照，复用同一份配方，默认将包输出到 `dist/`。
+
+```sh
+bash scripts/build-arch-package.sh
+```
+
+发布及 AUR 维护流程见 [打包说明](packaging/README.md)。
+
+安装后运行 `sbm init` 接入服务。发行包依赖 `sing-box>=1.14`，使用 yay 或 `makepkg -si` 安装时会一并处理缺少的核心包。核心需要支持原生 API；手动用 Go 构建 SBM 时也需自行准备核心。
 
 用 `sudo pacman -R sing-box-manager` 卸载。对于原有单元，卸载钩子校验原配置，移除启动覆盖并恢复原配置入口。运行中的服务会短暂重启，并通过原入口验证连通性。停止的服务保持停止。对于 SBM 创建的单元，卸载时关闭自启、停止服务并移除单元。升级保留当前接入。
 

@@ -44,8 +44,10 @@ jobs:
           mkdir -p "$PKGDEST"
           makepkg --config "$config" --printsrcinfo | diff -u .SRCINFO -
           # Arch runtime dependencies are recorded in the package for pacman to resolve.
-          makepkg --config "$config" --nodeps --noconfirm
-          package=$(makepkg --config "$config" --packagelist)
+          # Build the checked-out code, including changes not in a release yet.
+          version=$(bash -c 'source PKGBUILD; printf "%s" "$_version"')
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version=${GITHUB_REF_NAME#v}; fi
+          package=$(bash scripts/build-arch-package.sh "$version" --config "$config" --nodeps)
           printf 'path=%s\n' "$package" >> "$GITHUB_OUTPUT"
           pacman -Qp "$package"
           bsdtar -xOf "$package" .PKGINFO | grep -Fx "arch = $SBM_ARCH"
@@ -67,3 +69,36 @@ jobs:
           name: arch-${{ matrix.arch }}
           path: ${{ steps.package.outputs.path }}
           if-no-files-found: error
+
+  release-package:
+    name: Published source / clean Arch Linux
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build and runtime dependencies
+        run: |
+          pacman-key --init
+          pacman -Syu --needed --noconfirm go namcap jq sing-box systemd acl curl util-linux coreutils sudo
+      - name: Build from the published archive
+        shell: bash
+        run: |
+          install -d -o nobody -g nobody /tmp/sbm-package
+          install -m644 PKGBUILD .SRCINFO /tmp/sbm-package/
+          cd /tmp/sbm-package
+          runuser -u nobody -- makepkg --printsrcinfo | diff -u .SRCINFO -
+          runuser -u nobody -- makepkg --noconfirm
+          package=$(runuser -u nobody -- makepkg --packagelist)
+          namcap PKGBUILD "$package"
+      - name: Verify native API compatibility with the packaged core
+        shell: bash
+        run: |
+          cd /tmp/sbm-package
+          runuser -u nobody -- bash -euo pipefail -c '
+            source PKGBUILD
+            srcdir="$PWD/src"
+            _go_env
+            cd "$srcdir/$pkgname-$_version"
+            go test -tags nativeapi -count=1 -timeout 3m -run "Test(Core|Init)NativeAPI" ./internal/unitsetup
+          '

@@ -1,19 +1,23 @@
 pkgbase = sing-box-manager
 	pkgdesc = CLI manager for the sing-box system service
 	pkgver = 0.1.0rc2
-	pkgrel = 13
+	pkgrel = 14
 	url = https://github.com/flowersauce/sing-box-manager
 	arch = x86_64
 	arch = aarch64
 	license = MIT
-	makedepends = go
+	checkdepends = jq
+	makedepends = go>=1.25
+	depends = sing-box>=1.14
+	depends = glibc
 	depends = systemd
 	depends = acl
 	depends = curl
 	depends = util-linux
 	depends = coreutils
 	depends = sudo
-	optdepends = sing-box>=1.14: core required for initialization
 	options = !debug
+	source = sing-box-manager-0.1.0-rc.2.tar.gz::https://github.com/flowersauce/sing-box-manager/archive/refs/tags/v0.1.0-rc.2.tar.gz
+	sha256sums = 1c0e753161024339e8e69a028476f4348d708137bc993d25a3fca9ed3dd184f3
 
 pkgname = sing-box-manager

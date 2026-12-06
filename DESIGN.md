@@ -17,7 +17,9 @@ SBM 是面向 Linux 系统级 systemd 的按需 CLI。用户安装 sing-box 核�
 
 ## 构建与交付
 
-CLI 和服务管理代码仅面向 Linux。CI 在原生 x86_64 和 aarch64 Linux 运行器上分别构建、测试和检查 Arch 包，每项任务只上传本次构建的包。服务启停和开机自启由系统级 systemd 执行，日志来自该单元的 journal。
+CLI 和服务管理代码仅面向 Linux。CI 在原生 x86_64 和 aarch64 Linux 运行器上分别构建、测试和检查当前代码的 Arch 包，每项任务只上传本次构建的包。另一个干净的 Arch 容器任务只接收 PKGBUILD 和 .SRCINFO，从发布源码构建并运行 namcap。服务启停和开机自启由系统级 systemd 执行，日志来自该单元的 journal。
+
+根目录 PKGBUILD 是 AUR 发布配方，下载固定标签源码并校验 SHA-256。工作区及标签 CI 通过 `scripts/build-arch-package.sh` 生成临时源码快照，复用该配方的构建、测试和安装函数。标签构建从标签名取得版本。发布标签后再更新配方中的版本和源码校验和，避免让源码归档包含其自身的校验和。具体步骤见 [打包说明](packaging/README.md)。
 
 ## 终端交互
 
