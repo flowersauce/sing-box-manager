@@ -1,9 +1,9 @@
 # Maintainer: flowersauce (https://github.com/flowersauce)
 pkgname=sing-box-manager
-_version=0.1.0-rc.2
+_version=0.1.0-rc.3
 # Keep the RC suffix attached so pacman sorts it before the final release.
 pkgver=${_version/-rc./rc}
-pkgrel=14
+pkgrel=1
 pkgdesc='CLI manager for the sing-box system service'
 arch=('x86_64' 'aarch64')
 url='https://github.com/flowersauce/sing-box-manager'
@@ -13,7 +13,7 @@ makedepends=('go>=1.25')
 checkdepends=('jq')
 options=('!debug')
 source=("$pkgname-$_version.tar.gz::$url/archive/refs/tags/v$_version.tar.gz")
-sha256sums=('1c0e753161024339e8e69a028476f4348d708137bc993d25a3fca9ed3dd184f3')
+sha256sums=('27897bec8febaba1f83f5102068eec2c107e7238e9516de1b5eac625cd8ea1a6')
 
 _go_env() {
     export GOPATH="$srcdir/go"
