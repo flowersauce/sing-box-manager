@@ -25,7 +25,7 @@ type profileCommand struct {
 	args, effect, example string
 }
 
-const probeFlags = "[--proxy URL] [--previous-proxy URL] [--url HTTPS_URL] [--yes]"
+const probeFlags = "[--proxy URL] [--check] [--url HTTPS_URL] [--yes]"
 
 var profileCommands = map[string]profileCommand{
 	"list":   {"", "profile.list.help", "list --json"},
@@ -48,15 +48,15 @@ func profileHelp(action string) string {
 	usage := strings.TrimSpace("sbm profile " + action + " " + c.args)
 	detail := i18n.T(c.effect)
 	if action == "select" || action == "update" {
-		detail += i18n.T("help.previous.proxy")
+		detail += i18n.T("help.profile.check")
 	}
 	return i18n.T("help.usage") + usage + " [--json] [--no-input]\n" + detail + i18n.T("help.example") + c.example
 }
 
 type configOptions struct {
-	name, source, proxy, previousProxy, url string
-	yes                                     bool
-	remote                                  bool
+	name, source, proxy, url string
+	yes, check               bool
+	remote                   bool
 }
 
 func (o *configOptions) flags(f *flag.FlagSet, action string) {
@@ -69,8 +69,8 @@ func (o *configOptions) flags(f *flag.FlagSet, action string) {
 		f.BoolVar(&o.remote, "remote", false, i18n.T("profile.remote.flag"))
 	case "select", "update":
 		f.StringVar(&o.proxy, "proxy", "", i18n.T("proxy.new"))
-		f.StringVar(&o.previousProxy, "previous-proxy", "", i18n.T("proxy.previous"))
-		f.StringVar(&o.url, "url", "https://example.com/", i18n.T("proxy.test.url"))
+		f.BoolVar(&o.check, "check", false, i18n.T("profile.check.flag"))
+		f.StringVar(&o.url, "url", "", i18n.T("proxy.test.url"))
 		f.BoolVar(&o.yes, "yes", false, i18n.T("profile.confirm.select"))
 	}
 }
@@ -79,10 +79,8 @@ func validateProfileProbe(c unitsetup.ProfileChange) error {
 	if err := validateProxy(c.Proxy); err != nil {
 		return err
 	}
-	if err := validateProxy(c.PreviousProxy); err != nil {
-		return err
-	}
-	if c.Action == "select" || c.Action == "update" {
+
+	if c.URL != "" {
 		u, err := url.Parse(c.URL)
 		if err != nil || u.Scheme != "https" || u.Host == "" {
 			return errors.New(i18n.T("proxy.https"))
@@ -140,7 +138,7 @@ func (o configOptions) run(ctx context.Context, store manager.Store, opt options
 		return nil
 	}
 
-	c := unitsetup.ProfileChange{Action: action, PlanID: p.ID(), Request: r, PreviousProxy: o.previousProxy}
+	c := unitsetup.ProfileChange{Action: action, PlanID: p.ID(), Request: r}
 	var names []string
 	for _, item := range profiles {
 		names = append(names, item.Name)
@@ -253,18 +251,24 @@ func (o configOptions) run(ctx context.Context, store manager.Store, opt options
 		}
 		label = i18n.T("profile.refreshed")
 	}
+	check := o.check || o.proxy != "" || o.url != ""
+	if check {
+		if !p.Running || !result.Active {
+			return errors.New(i18n.T("profile.check.inactive"))
+		}
+		if c.URL == "" {
+			c.URL = "https://example.com/"
+		}
+		if err := validateProfileProbe(c); err != nil {
+			return err
+		}
+	}
 	if unchanged {
 		label = i18n.T("profile.up.to.date")
 	} else if action == "select" && c.Previous == c.Name {
 		label = i18n.T("profile.already.active")
 	} else {
 		if (action == "select" || action == "update" && result.Active) && p.Running {
-			if err = configureSwitchProbes(ctx, env, p, &c, opt); err != nil {
-				return err
-			}
-			if err = validateProfileProbe(c); err != nil {
-				return err
-			}
 			if !o.yes {
 				if !opt.interactive() {
 					return errors.New(i18n.T("profile.restart.consent"))
@@ -285,6 +289,18 @@ func (o configOptions) run(ctx context.Context, store manager.Store, opt options
 		err = applyProfileChange(ctx, env, c, opt.interactive())
 		if err != nil {
 			return err
+		}
+	}
+	if check {
+		proxy := c.Proxy
+		if proxy == "" {
+			proxy, err = probeAddress(ctx, env, p, c.Name, i18n.T("proxy.target"), "--proxy", opt)
+		}
+		if err == nil {
+			_, err = env.Run(ctx, "curl", "--disable", "--noproxy", "", "--proxy", proxy, "--max-time", "5", "--fail", "--silent", "--show-error", "--output", "/dev/null", c.URL)
+		}
+		if err != nil {
+			return fmt.Errorf(i18n.T("profile.check.failed"), c.Name, err)
 		}
 	}
 	if opt.json {

@@ -196,7 +196,7 @@ func (s initOptions) run(ctx context.Context, store manager.Store, opt options) 
 		return nil
 	}
 	groups = -1 // Report only verification of the applied state.
-	if p.Running && !(p.Undo && p.Create && !p.Recovery) && s.Proxy == "" {
+	if p.Running && !p.ProfileRecovery && !(p.Undo && p.Create && !p.Recovery) && s.Proxy == "" {
 		if p.Undo || p.Recovery {
 			// The running entry can differ from the entry being restored.
 			if !opt.interactive() {

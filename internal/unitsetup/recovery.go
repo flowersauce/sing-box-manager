@@ -102,10 +102,10 @@ func (e Environment) recoverOperation(ctx context.Context, r Request) error {
 	}
 	p := op.Plan
 	if op.UpdateBackup != "" {
-		return e.restoreUpdate(ctx, op, r)
+		return e.restoreUpdate(ctx, op)
 	}
 	if op.NextTarget != "" {
-		return e.restoreProfile(ctx, op, r)
+		return e.restoreProfile(ctx, op)
 	}
 	content, err := os.ReadFile(p.File)
 	exists := err == nil

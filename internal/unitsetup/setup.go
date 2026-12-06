@@ -34,6 +34,7 @@ type Request struct {
 	ConfigDir, Binary, Proxy, URL string
 }
 type Plan struct {
+	ProfileRecovery                                         bool   `json:",omitempty"`
 	ProfilesReady                                           bool   `json:",omitempty"`
 	PendingProfile                                          string `json:",omitempty"`
 	APIURL, APIFile                                         string `json:",omitempty"`
@@ -88,6 +89,7 @@ func (e Environment) Inspect(ctx context.Context, r Request) (Plan, error) {
 		}
 		p = op.Plan
 		p.Recovery = true
+		p.ProfileRecovery = op.NextTarget != "" || op.UpdateBackup != ""
 		return p, nil
 	}
 	if !errors.Is(pendingErr, os.ErrNotExist) {
@@ -302,7 +304,8 @@ func (e Environment) verifyUntil(ctx context.Context, p Plan, r Request, managed
 		if err == nil {
 			return nil
 		}
-		if i >= 6 && !(waitingForListener && time.Now().Before(startupDeadline)) {
+		waitingForStartup := (waitingForListener || r.Proxy == "") && time.Now().Before(startupDeadline)
+		if i >= 6 && !waitingForStartup {
 			if waitingForListener {
 				return fmt.Errorf(i18n.T("proxy.not.ready"), err)
 			}

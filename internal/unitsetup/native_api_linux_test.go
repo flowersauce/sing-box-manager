@@ -724,9 +724,9 @@ func testProfileSwitch(t *testing.T, existing bool) {
 	}
 	use := func(oldURL, newURL string) {
 		t.Helper()
-		change.Proxy, change.PreviousProxy = probe(change.Name), probe("")
-		if change.Proxy != newURL || change.PreviousProxy != oldURL {
-			t.Fatalf("expected %s -> %s, got %s -> %s", oldURL, newURL, change.PreviousProxy, change.Proxy)
+		target, previous := probe(change.Name), probe("")
+		if target != newURL || previous != oldURL {
+			t.Fatalf("expected %s -> %s, got %s -> %s", oldURL, newURL, previous, target)
 		}
 		if err := f.ChangeProfile(ctx, change); err != nil {
 			t.Fatal(err)
@@ -765,7 +765,7 @@ func testProfileSwitch(t *testing.T, existing bool) {
 	}
 	update := change
 	update.Action, update.Previous, update.PreviousSource = "update", change.Name, change.Source
-	update.Proxy, update.PreviousProxy = secondURL, secondURL
+
 	update.ExpectedHash = ContentHash(change.Config)
 	update.Config = append(slices.Clone(change.Config), '\n')
 	if err := f.ChangeProfile(ctx, update); err != nil {
@@ -783,7 +783,7 @@ func testProfileSwitch(t *testing.T, existing bool) {
 	if err := f.ChangeProfile(ctx, stale); err == nil {
 		t.Fatal("accepted stale update")
 	}
-	// The new core is healthy, but its proxy must fail acceptance. The old
+	// A failed service restart must roll back the refresh. The old
 	// bytes and the manually selected node must both survive rollback.
 	bad := update
 	bad.ExpectedHash = ContentHash(update.Config)
@@ -793,10 +793,13 @@ func testProfileSwitch(t *testing.T, existing bool) {
 	failedChecks := 0
 	f.Run = func(ctx context.Context, name string, args ...string) (string, error) {
 		if name == "curl" {
+			t.Fatal("unexpected connectivity probe")
+		}
+		if name == "systemctl" && slices.Contains(args, "restart") {
 			current, _ := os.ReadFile(filepath.Join(p.Active, "config.json"))
 			if bytes.Equal(current, bad.Config) {
 				failedChecks++
-				return "", errors.New("fixture rejected updated proxy")
+				return "", errors.New("fixture rejected updated service restart")
 			}
 		}
 		return previousRun(ctx, name, args...)

@@ -17,7 +17,7 @@ bwrap --unshare-all --die-with-parent --uid 0 --gid 0 --cap-add ALL \
     --ro-bind "$template" /template.service --clearenv --setenv PATH /usr/bin \
     --setenv HOME /root --setenv LC_ALL C -- /tools/bin/bash -seu -o pipefail <<'GUEST'
 # Only systemctl, runuser and systemd-run are substituted. No host bus or home is mounted.
-for cmd in sh bash cat pacman mkdir cp mv rm sed touch cmp chmod ln id sing-box sha256sum vercmp curl openssl sleep; do
+for cmd in sh bash cat pacman mkdir cp mv rm sed touch cmp chmod ln readlink id sing-box sha256sum vercmp curl openssl sleep; do
     /tools/bin/ln -s "/tools/bin/$cmd" "/usr/bin/$cmd"
 done
 mkdir -p /var/lib/pacman/local /var/cache/pacman/pkg /var/log /var/lib/sing-box \
@@ -138,6 +138,11 @@ sha256sum -c /run/unchanged
 mv /run/original.json /etc/sing-box/config.json
 systemctl restart
 probe 17891
+# The local service and API are healthy. The requested HTTPS port is closed.
+if sbm profile select original --yes --no-input --url https://example.com:444/; then exit 1; fi
+[[ $(readlink /etc/sbm/active) == */original ]]
+sbm profile select retained --yes --no-input
+sbm profile select retained --check --no-input
 pacman -R --noconfirm sing-box-manager
 cmp /template.service /etc/systemd/system/sing-box.service
 [[ $(cat /run/fixture/state) == active && $(cat /run/fixture/enabled) == enabled ]]

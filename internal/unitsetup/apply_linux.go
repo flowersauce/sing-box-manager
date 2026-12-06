@@ -39,7 +39,7 @@ func (e Environment) applyLocked(ctx context.Context, r Request, id string) (err
 	if p.ID() != id {
 		return errors.New(i18n.T("setup.plan.stale"))
 	}
-	if p.Running && !(p.Undo && p.Create && !p.Recovery) && (r.Proxy == "" || r.URL == "") {
+	if p.Running && !p.ProfileRecovery && !(p.Undo && p.Create && !p.Recovery) && (r.Proxy == "" || r.URL == "") {
 		return errors.New(i18n.T("setup.probe.args"))
 	}
 	if p.Recovery {

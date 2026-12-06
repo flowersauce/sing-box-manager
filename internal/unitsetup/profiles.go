@@ -40,9 +40,9 @@ type ProfileChange struct {
 	ShowProgress                   bool `json:",omitempty"`
 	Action, Name, PlanID, Previous string
 	Request
-	PreviousProxy, NewName, Source, PreviousSource string
-	ExpectedHash                                   string
-	Config                                         []byte
+	NewName, Source, PreviousSource string
+	ExpectedHash                    string
+	Config                          []byte
 }
 
 func (e Environment) library(p Plan) string { return filepath.Join(e.base(), "profiles", p.Unit) }
@@ -436,18 +436,6 @@ func (e Environment) switchProfile(ctx context.Context, p Plan, dest string, c P
 	if err = e.checkProfile(ctx, p, dest, account); err != nil {
 		return fmt.Errorf(i18n.T("profile.target.invalid"), c.Previous, err)
 	}
-	previous := c.Request
-	if c.PreviousProxy != "" {
-		previous.Proxy = c.PreviousProxy
-	}
-	if p.Running {
-		if c.Proxy == "" || c.URL == "" {
-			return errors.New(i18n.T("profile.target.proxy.required"))
-		}
-		if err = e.verify(ctx, p, previous, true); err != nil {
-			return fmt.Errorf(i18n.T("profile.before.failed"), c.Previous, err)
-		}
-	}
 	old, err := os.Readlink(p.Active)
 	if err != nil {
 		return err
@@ -463,7 +451,7 @@ func (e Environment) switchProfile(ctx context.Context, p Plan, dest string, c P
 		e.stage(i18n.T("profile.restarting"))
 		if _, err = e.ctl(ctx, "restart", p.Unit); err == nil {
 			e.stage(i18n.T("profile.verifying"))
-			if err = e.verifyUntil(ctx, p, c.Request, true, time.Now().Add(45*time.Second)); err != nil {
+			if err = e.verifyUntil(ctx, p, Request{}, true, time.Now().Add(45*time.Second)); err != nil {
 				err = fmt.Errorf(i18n.T("profile.target.failed"), err)
 			}
 		} else {
@@ -476,13 +464,13 @@ func (e Environment) switchProfile(ctx context.Context, p Plan, dest string, c P
 	recovery, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	e.stage(i18n.T("profile.restoring"))
-	if restore := e.restoreProfile(recovery, op, previous); restore != nil {
+	if restore := e.restoreProfile(recovery, op); restore != nil {
 		return fmt.Errorf(i18n.T("profile.rollback.failed"), err, restore)
 	}
 	return fmt.Errorf(i18n.T("profile.rollback.ok"), c.Previous, err)
 }
 
-func (e Environment) restoreProfile(ctx context.Context, op operation, r Request) error {
+func (e Environment) restoreProfile(ctx context.Context, op operation) error {
 	p := op.Plan
 	link, err := os.Readlink(p.Active)
 	if err != nil {
@@ -500,7 +488,7 @@ func (e Environment) restoreProfile(ctx context.Context, op operation, r Request
 		if _, err = e.ctl(ctx, "restart", p.Unit); err != nil {
 			return err
 		}
-		if err = e.verify(ctx, p, r, true); err != nil {
+		if err = e.verifyUntil(ctx, p, Request{}, true, time.Now().Add(45*time.Second)); err != nil {
 			return err
 		}
 	}

@@ -24,7 +24,7 @@ func complete(words []string) {
 		}
 		if strings.HasPrefix(w, "-") {
 			switch w {
-			case "--name", "--source", "--proxy", "--previous-proxy", "--url", "--service", "--bin", "--config-dir", "--group", "--node", "--wait", "--lines", "-n":
+			case "--name", "--source", "--proxy", "--url", "--service", "--bin", "--config-dir", "--group", "--node", "--wait", "--lines", "-n":
 				skip = true
 			}
 			continue

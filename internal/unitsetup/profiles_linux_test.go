@@ -138,30 +138,20 @@ func TestProfileLifecycle(t *testing.T) {
 					t.Fatal("restart rollback", err)
 				}
 				before()
-				// Interrupt the target's data-plane verification. Rollback must use
-				// the previous proxy address and an independent context.
-				c.PreviousProxy = "http://127.0.0.1:7889"
-				failed, cancel := context.WithCancel(ctx)
-				defer cancel()
 				f.Run = func(ctx context.Context, name string, args ...string) (string, error) {
 					if name == "curl" {
-						target, _ := os.Readlink(p.Active)
-						if target == wantPath {
-							if !slices.Contains(args, c.Proxy) {
-								t.Fatal("wrong target proxy")
-							}
-							cancel()
-							return "", context.Canceled
-						}
-						if !slices.Contains(args, c.PreviousProxy) {
-							t.Fatal("wrong previous proxy")
-						}
+						t.Fatal("profile changes must work offline")
 					}
 					return f.run(ctx, name, args...)
 				}
-				if err = f.ChangeProfile(failed, c); err == nil || !strings.Contains(err.Error(), "已恢复") {
-					t.Fatal("proxy rollback", err)
+				if err = f.ChangeProfile(ctx, c); err != nil {
+					t.Fatal(err)
 				}
+				c.Name, c.Previous = c.Previous, c.Name
+				if err = f.ChangeProfile(ctx, c); err != nil {
+					t.Fatal(err)
+				}
+				c.Name, c.Previous = c.Previous, c.Name
 				before()
 				f.Run = f.run
 			}
@@ -176,6 +166,7 @@ func TestProfileLifecycle(t *testing.T) {
 				t.Fatal("ignored interrupted switch")
 			}
 			r.Undo = true
+			r.Proxy, r.URL = "", ""
 			recoverPlan, err := f.Inspect(ctx, r)
 			if err != nil || !recoverPlan.Recovery {
 				t.Fatal(recoverPlan, err)

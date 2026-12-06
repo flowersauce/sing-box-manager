@@ -62,16 +62,6 @@ func (e Environment) updateProfile(ctx context.Context, p Plan, dir string, c Pr
 	if !p.Running || c.Previous != c.Name {
 		return exchangeDirs(dir, backup)
 	}
-	if c.Proxy == "" || c.URL == "" {
-		return errors.New(i18n.T("update.probe.missing"))
-	}
-	previous := c.Request
-	if c.PreviousProxy != "" {
-		previous.Proxy = c.PreviousProxy
-	}
-	if err = e.verify(ctx, p, previous, true); err != nil {
-		return fmt.Errorf(i18n.T("update.baseline.failed"), err)
-	}
 	client, err := e.ClientForPlan(ctx, p)
 	if err != nil {
 		return err
@@ -103,7 +93,7 @@ func (e Environment) updateProfile(ctx context.Context, p Plan, dir string, c Pr
 		cleanup = removeErr == nil
 		return errors.Join(err, removeErr)
 	}
-	err = e.restartUpdated(ctx, p, c.Request, selections)
+	err = e.restartUpdated(ctx, p, selections)
 	if err == nil {
 		err = os.Remove(e.journal())
 		cleanup = err == nil
@@ -112,12 +102,12 @@ func (e Environment) updateProfile(ctx context.Context, p Plan, dir string, c Pr
 	recovery, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	e.stage(i18n.T("update.restoring"))
-	if x := e.restoreUpdate(recovery, op, previous); x != nil {
+	if x := e.restoreUpdate(recovery, op); x != nil {
 		return fmt.Errorf(i18n.T("update.rollback.failed"), err, x)
 	}
 	return fmt.Errorf(i18n.T("update.rollback.ok"), c.Name, err)
 }
-func (e Environment) restoreUpdate(ctx context.Context, op operation, r Request) error {
+func (e Environment) restoreUpdate(ctx context.Context, op operation) error {
 	link, err := os.Readlink(op.Plan.Active)
 	if err != nil {
 		return err
@@ -150,7 +140,7 @@ func (e Environment) restoreUpdate(ctx context.Context, op operation, r Request)
 	if err = json.Unmarshal(saved, &sel); err != nil {
 		return err
 	}
-	if err = e.restartUpdated(ctx, op.Plan, r, sel); err != nil {
+	if err = e.restartUpdated(ctx, op.Plan, sel); err != nil {
 		return err
 	}
 	if err = os.Remove(e.journal()); err != nil {
@@ -158,7 +148,7 @@ func (e Environment) restoreUpdate(ctx context.Context, op operation, r Request)
 	}
 	return os.RemoveAll(tmp)
 }
-func (e Environment) restartUpdated(ctx context.Context, p Plan, r Request, selections map[string]string) error {
+func (e Environment) restartUpdated(ctx context.Context, p Plan, selections map[string]string) error {
 	e.stage(i18n.T("profile.restarting"))
 	if _, err := e.ctl(ctx, "restart", p.Unit); err != nil {
 		return fmt.Errorf(i18n.T("profile.restart.failed"), err)
@@ -199,7 +189,7 @@ func (e Environment) restartUpdated(ctx context.Context, p Plan, r Request, sele
 		}
 	}
 	e.stage(i18n.T("update.verifying"))
-	if err := e.verifyUntil(ctx, p, r, true, deadline); err != nil {
+	if err := e.verifyUntil(ctx, p, Request{}, true, deadline); err != nil {
 		return fmt.Errorf(i18n.T("update.verify.failed"), err)
 	}
 	return nil
